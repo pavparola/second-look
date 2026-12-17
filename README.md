@@ -4,6 +4,8 @@ Can the work Stockfish spent ruling out a move help it decide what to search nex
 
 An experimental C++ move-ordering patch for [Stockfish](https://github.com/official-stockfish/Stockfish/commit/84eda064146c63fa3b75464ad423d6bffce4d659), built on the December 13 development snapshot after Stockfish 19. This independent project makes no strength claim. The neural network is unchanged.
 
+[Worked example and engine comparison](DESIGN.md) · [C++ patch](second-look.patch) · [Frozen protocol](https://github.com/pavparola/second-look/tree/e59f4d8a87e440befe9e532bd2f9a3a591c90ab4) · [Cloud runs](https://github.com/pavparola/second-look/actions)
+
 ## Protocol before the first run
 
 From depth 8, search the previous best move first. Give one alternative the second slot if, in the last completed aspiration window, it accounted for at least 10% of all root effort and twice the effort of its nearest nonleading competitor. Require positive effort from both alternatives. Skip this heuristic for MultiPV, handicapped play, tablebase roots, mate-seeking iterations and fewer than three legal candidates.
