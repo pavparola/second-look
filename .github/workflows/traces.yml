@@ -1,0 +1,30 @@
+name: Collect search trajectories
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['routing/collect.py', '.github/workflows/traces.yml']
+permissions:
+  contents: read
+jobs:
+  traces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install chess==1.11.2
+          mkdir traces
+          (git rev-parse HEAD; lscpu; g++ --version) > traces/host.txt
+          bash lab/build.sh control
+          sha256sum build/control/src/{*.nnue,stockfish} >> traces/host.txt
+      - run: .venv/bin/python -u routing/collect.py build/control/src/stockfish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trajectories
+          path: traces/
+          retention-days: 7
