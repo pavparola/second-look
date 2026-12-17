@@ -1,0 +1,44 @@
+name: Fit and evaluate reversal forecasts
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Collect search trajectories"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+env:
+  OMP_NUM_THREADS: 1
+  OPENBLAS_NUM_THREADS: 1
+jobs:
+  score:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.id == 49965585222)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49965585222
+          name: trajectories
+          path: traces
+      - name: Fit, verify portable model and evaluate
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r routing/requirements.txt
+          .venv/bin/python routing/fit.py traces report
+          .venv/bin/pip freeze > report/libraries.txt
+          sha256sum traces/* > report/data.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forecast
+          path: report/
+          retention-days: 7
+      - name: Run a fresh batch through the exported model
+        run: |
+          bash lab/build.sh control
+          .venv/bin/python routing/router.py build/control/src/stockfish routing/demo.fen --model report/model.json | tee demo.csv
+          test "$(wc -l < demo.csv)" -eq 5
