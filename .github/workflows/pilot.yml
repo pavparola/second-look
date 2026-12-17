@@ -1,0 +1,37 @@
+name: Paired chess pilot
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['second-look.patch', 'lab/**', '.github/workflows/pilot.yml']
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare and check book
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install chess==1.11.2
+          .venv/bin/python -c 'from lab.pilot import openings; print(len(openings()))'
+          mkdir results
+          (lscpu; g++ --version; .venv/bin/python --version; git rev-parse HEAD) > results/host.txt
+      - name: Compile development, candidate and release
+        run: |
+          for target in candidate control stable; do
+            bash lab/build.sh "$target"
+            sha256sum build/"$target"/src/{*.nnue,stockfish} >> results/host.txt
+          done
+      - name: Run control checks and three paired matches
+        run: .venv/bin/python -u lab/pilot.py all
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence
+          path: results/
+          retention-days: 7

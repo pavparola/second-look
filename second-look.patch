@@ -1,0 +1,159 @@
+diff --git a/src/engine.cpp b/src/engine.cpp
+index 484fc4b..e99d18a 100644
+--- a/src/engine.cpp
++++ b/src/engine.cpp
+@@ -99,6 +99,10 @@ Engine::Engine(std::optional<std::filesystem::path> path) :
+     options.add(  //
+       "Ponder", Option(false));
+ 
++    options.add("Second Look", Option(true));
++    options.add("Second Look Placebo", Option(false));
++    options.add("Second Look Trace", Option(false));
++
+     options.add(  //
+       "MultiPV", Option(1, 1, MAX_MOVES));
+ 
+diff --git a/src/misc.cpp b/src/misc.cpp
+index 8639ba6..e455a61 100644
+--- a/src/misc.cpp
++++ b/src/misc.cpp
+@@ -140,7 +140,7 @@ class Logger {
+ //      Stockfish version
+ std::string engine_version_info() {
+     std::stringstream ss;
+-    ss << "Stockfish " << version << std::setfill('0');
++    ss << "Second Look / Stockfish " << version << std::setfill('0');
+ 
+     if constexpr (version == "dev")
+     {
+diff --git a/src/search.cpp b/src/search.cpp
+index d439f45..8c3e6d2 100644
+--- a/src/search.cpp
++++ b/src/search.cpp
+@@ -329,6 +329,12 @@ bool Search::Worker::iterative_deepening() {
+ 
+     multiPV = std::min(multiPV, rootMoves.size());
+ 
++    // Second Look (2026-12-16). Worker-local, including the effort snapshots.
++    const bool secondLook = options["Second Look"] && multiPV == 1 && !skill.enabled()
++                         && !tbConfig.rootInTB && rootMoves.size() >= 3;
++    const bool placebo = options["Second Look Placebo"];
++    const bool trace = mainThread && options["Second Look Trace"];
++
+     int  searchAgainCounter = 0;
+     u64  totalEffort        = 0;
+     bool uciPvSent          = false;
+@@ -345,6 +351,36 @@ bool Search::Worker::iterative_deepening() {
+     {
+         rootDepth++;
+ 
++        // Read only the last completed aspiration window. Earlier failed
++        // windows can spend many nodes on a line that has since been refuted.
++        challenger = Move::none();
++        if (secondLook && rootDepth >= 8)
++        {
++            u64 total = 0, first = 0, second = 0;
++            Move pick = Move::none(), runnerUp = Move::none();
++            for (const auto& rm : rootMoves)
++            {
++                const u64 spent = rm.effort - rm.effortAtStart;
++                total += spent;
++                if (&rm == &rootMoves.front())
++                    continue;
++                if (spent > first)
++                {
++                    second = first;
++                    runnerUp = pick;
++                    first = spent;
++                    pick = rm.pv[0];
++                }
++                else if (spent > second)
++                {
++                    second = spent;
++                    runnerUp = rm.pv[0];
++                }
++            }
++            if (second && 10 * first >= total && first >= 2 * second)
++                challenger = placebo ? runnerUp : pick;
++        }
++
+         // Do not tune these values. They are not intended for playing strength.
+         int seekMateThreshold = 750 + 220000 / (rootDepth * rootDepth);
+ 
+@@ -402,6 +438,10 @@ bool Search::Worker::iterative_deepening() {
+                 // effective increment for every four searchAgain steps (see issue #2717).
+                 Depth adjustedDepth =
+                   std::max(1, rootDepth - failedHighCnt - 3 * (searchAgainCounter + 1) / 4);
++                if (secondLook)
++                    for (auto& rm : rootMoves)
++                        rm.effortAtStart = rm.effort;
++
+                 bestValue = search<Root>(rootPos, ss, alpha, beta, adjustedDepth, false);
+ 
+                 // Bring the best move to the front. It is critical that sorting
+@@ -537,6 +577,11 @@ bool Search::Worker::iterative_deepening() {
+             if (mainThread && !pvIdx)
+                 totalEffort = u64(nodes);
+ 
++            if (trace && !threads.stop && challenger && !seekMate)
++                sync_cout << "info string secondlook " << rootDepth << " "
++                          << UCIEngine::move(challenger, rootPos.is_chess960()) << " "
++                          << UCIEngine::move(rootMoves[0].pv[0], rootPos.is_chess960()) << sync_endl;
++
+             if (threads.stop)
+                 break;
+         }
+@@ -1190,9 +1235,32 @@ moves_loop:  // When in check, search starts here
+ 
+     int moveCount = 0;
+ 
++    // Inject at most once after the PV. On an aspiration retry the
++    // challenger may itself be the PV. Keep the ordinary root filters.
++    bool injected = false;
++    auto nextMove = [&]() {
++        if constexpr (rootNode)
++        {
++            if (challenger && !seekMate && challenger != ttData.move)
++            {
++                if (moveCount == 1 && !injected)
++                {
++                    injected = true;
++                    return challenger;
++                }
++                Move m;
++                do
++                    m = mp.next_move();
++                while (m == challenger);
++                return m;
++            }
++        }
++        return mp.next_move();
++    };
++
+     // Step 14. Loop through all legal moves until no moves remain
+     // or a beta cutoff occurs.
+-    while ((move = mp.next_move()) != Move::none())
++    while ((move = nextMove()) != Move::none())
+     {
+         assert(move.is_ok());
+ 
+diff --git a/src/search.h b/src/search.h
+index e691ef2..d85b646 100644
+--- a/src/search.h
++++ b/src/search.h
+@@ -156,6 +156,7 @@ struct RootMove {
+     }
+ 
+     u64         effort           = 0;
++    u64         effortAtStart    = 0;
+     Value       score            = -VALUE_INFINITE;
+     Value       previousScore    = -VALUE_INFINITE;
+     Value       averageScore     = -VALUE_INFINITE;
+@@ -383,6 +384,7 @@ class Worker {
+     RootMoves rootMoves;
+     Depth     rootDepth;
+     bool      seekMate = false;
++    Move      challenger = Move::none();
+ 
+     PVMoves lastIterationIdxPV;
+ 
