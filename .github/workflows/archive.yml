@@ -1,0 +1,25 @@
+name: Archive tested pilot package
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: write
+jobs:
+  archive:
+    if: github.repository == 'pavparola/second-look' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the original Windows ZIP and archive as an experimental build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          zip=Second-Look-pilot-Windows-x64-AVX2.zip
+          gh api repos/$GH_REPO/actions/artifacts/17076115672/zip > "$zip"
+          echo "ad4ed416023838e04a0bc33e3c259420f60ee0e2ddcbe2c695ebf7feb409d2da  $zip" | sha256sum --check
+          unzip -p "$zip" build.txt | grep -Fx '179baea0037bad1893bd4c4f5cfecc612beddea5'
+          gh release create pilot-1 "$zip" --prerelease --latest=false \
+            --target 179baea0037bad1893bd4c4f5cfecc612beddea5 \
+            --title "Second Look · experimental Windows build" \
+            --notes "UCI engine for Windows x64 with AVX2, based on Stockfish 84eda064. Extract the ZIP and select second-look.exe in your chess GUI. The package includes the modified Stockfish source, GPLv3, patch, network identifier and build checks. Unsigned research prototype. No strength gain is claimed. [Windows tests](https://github.com/pavparola/second-look/actions/runs/49964046853) · [Experiment](https://github.com/pavparola/second-look#readme)"
