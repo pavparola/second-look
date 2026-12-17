@@ -1,0 +1,25 @@
+name: Replay published games
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['evidence/pilot/**', 'analysis/**', '.github/workflows/audit.yml']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install chess==1.11.2 matplotlib==3.10.3
+          .venv/bin/python analysis/figure.py evidence/pilot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chart
+          path: pilot.png
+          retention-days: 7

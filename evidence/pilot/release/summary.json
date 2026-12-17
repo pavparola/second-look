@@ -1,0 +1,27 @@
+{
+  "score": 0.515625,
+  "bootstrap95": [
+    0.4453125,
+    0.5859375
+  ],
+  "pentanomial": [
+    1,
+    7,
+    13,
+    11,
+    0
+  ],
+  "arm": "release",
+  "wdl": [
+    12,
+    42,
+    10
+  ],
+  "capped": 0,
+  "nodes": 20000,
+  "total_nodes": [
+    77298175,
+    77342007
+  ],
+  "openings_sha256": "1c18afb34090d0f0d8b5a612f2a404139f4c931d41923bfaab3839eb4e3c9b52"
+}
