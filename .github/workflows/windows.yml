@@ -1,0 +1,53 @@
+name: Windows UCI engine
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['second-look.patch', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@e9898307ac31d1a803454791be09ab9973336e1c
+        with:
+          msystem: mingw64
+          install: mingw-w64-x86_64-gcc make git curl
+      - name: Compile and bundle corresponding source
+        run: |
+          set -euo pipefail
+          rev=84eda064146c63fa3b75464ad423d6bffce4d659
+          git init -q engine
+          git -C engine fetch --depth 1 https://github.com/official-stockfish/Stockfish.git "$rev"
+          git -C engine checkout -q --detach "$rev"
+          git -C engine apply ../second-look.patch
+          mkdir -p bundle/source
+          cp -R engine/src engine/scripts engine/AUTHORS engine/Copying.txt engine/README.md bundle/source/
+          cp README.md LICENSE second-look.patch .github/workflows/windows.yml bundle/
+          make -C engine/src -j3 build ARCH=x86-64-avx2
+          strip engine/src/stockfish.exe
+          cp engine/src/stockfish.exe bundle/second-look.exe
+          (git rev-parse HEAD; git -C engine rev-parse HEAD; g++ --version; sha256sum engine/src/*.nnue bundle/second-look.exe) > bundle/build.txt
+      - name: Smoke test on Windows
+        run: |
+          set -euo pipefail
+          cd bundle
+          ./second-look.exe uci > uci.txt
+          grep -F 'option name Second Look type check default true' uci.txt
+          ./second-look.exe go perft 4 | tee perft.txt
+          grep -F 'Nodes searched: 197281' perft.txt
+          ./second-look.exe go depth 12 | tee search.txt
+          grep -E '^bestmove [a-h][1-8][a-h][1-8]' search.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Second-Look-Windows-x64-AVX2
+          path: bundle/
+          retention-days: 14
