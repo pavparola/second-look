@@ -1,5 +1,7 @@
 # Predicting when Stockfish will change its move
 
+**Follow-up.** The frozen model was tested on [another 1,800 positions](../evidence/validation/metrics.json). The [main report](../README.md) covers the timing result. This page documents how the model was developed and tested before that follow-up.
+
 Stockfish searches the position repeatedly, going deeper each time. Suppose a short search keeps recommending the same move. Is it safe to spend the remaining compute somewhere else?
 
 Second Look forecasts one specific event. Will the first move at 4,000 nodes differ from the first move at 128,000 nodes? It works from the shallow search's output, so it does not require retraining Stockfish or running another neural network. It is designed for offline review of a batch of chess positions. It is independent of the move-ordering patch in the original experiment.
@@ -62,3 +64,14 @@ The first command after installation refits from archived searches. Verification
 The samples are equally weighted across three sources. Color-reflected duplicates were excluded, though related positions could remain. The label is exact first-move agreement with one search budget and one engine. Several moves may be equally good. The result does not establish better moves, higher Elo or transfer to long analysis, different engines, more threads or tournament clocks.
 
 [Frozen protocol](PROTOCOL.md) · [Collection](https://github.com/pavparola/second-look/actions/runs/49965585222) · [Training, audit and demo](https://github.com/pavparola/second-look/actions/runs/49966913224) · [All predictions](../evidence/reversals/report/predictions.csv) · [All metrics](../evidence/reversals/report/metrics.json) · [Fresh test plan](REPLICATION.md)
+
+## Check the independent replication
+
+With the same training environment installed, use the following commands. The first recomputes all headline statistics offline. The second also checks the sample against upstream books, ordering, legal moves, the risk cutoff and the public router on replayed searches.
+
+```bash
+.venv/bin/python routing/replicate.py report evidence/validation
+.venv/bin/python routing/check_batches.py
+```
+
+For fresh timings, build the control, create a new `validation/` directory and run `.venv/bin/python routing/replicate.py build/control/src/stockfish`. This reuses the same positions. Machine load and CPU speed will change time measurements. See [the workflow](../.github/workflows/replicate.yml).
