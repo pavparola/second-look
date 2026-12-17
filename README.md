@@ -1,12 +1,44 @@
 # Second Look
 
-Can the work Stockfish spent ruling out a move help it decide what to search next?
+**Which move should Stockfish search second?** This experiment promotes a move that took an unusually large share of the previous search to rule out.
 
-An experimental C++ move-ordering patch for [Stockfish](https://github.com/official-stockfish/Stockfish/commit/84eda064146c63fa3b75464ad423d6bffce4d659), built on the December 13 development snapshot after Stockfish 19. This independent project makes no strength claim. The neural network is unchanged.
+The C++ patch changes move ordering at the root of [Stockfish development build 84eda064](https://github.com/official-stockfish/Stockfish/commit/84eda064146c63fa3b75464ad423d6bffce4d659). It leaves the neural network unchanged. **The first test did not demonstrate an improvement.**
 
 [Worked example and engine comparison](DESIGN.md) · [C++ patch](second-look.patch) · [Frozen protocol](https://github.com/pavparola/second-look/tree/e59f4d8a87e440befe9e532bd2f9a3a591c90ab4) · [Cloud runs](https://github.com/pavparola/second-look/actions)
 
-## Protocol before the first run
+## What happened in 192 games?
+
+Second Look scored **33/64 against Stockfish 19** but **29½/64 against its own unmodified parent**. The latter is the comparison that isolates the patch. The release uses a different network and predates other changes by the Stockfish team. Crediting the 33 points to this idea would be misleading.
+
+| Matchup | Wins | Draws | Losses | Score | 95% paired bootstrap | Games |
+|---|---:|---:|---:|---:|---:|---|
+| Second Look vs. parent | 4 | 51 | 9 | 46.1% | 41.4–50.8% | [PGN](evidence/pilot/primary/games.pgn) |
+| Placebo vs. parent | 10 | 46 | 8 | 51.6% | 46.1–57.0% | [PGN](evidence/pilot/placebo/games.pgn) |
+| Second Look vs. Stockfish 19 | 12 | 42 | 10 | 51.6% | 44.5–58.6% | [PGN](evidence/pilot/release/games.pgn) |
+
+Each row is scored from the first engine's perspective, with a half point per draw. One placebo game reached the move cap. All three intervals include 50%. These short games give no reliable Elo estimate. The next test should use new openings and equal clock time.
+
+![Match scores with paired bootstrap intervals](figures/pilot.png)
+
+The patch also trailed the placebo by 5.5 percentage points against the parent. The exploratory 95% interval for that difference was −12.5 to +1.6 points, resampling the same opening across both comparisons.
+
+**Did the rule actually affect search?** At depth 12, Second Look picked a different final move on 4 of 32 positions and visited 2.8% more nodes in total. The median position had a node ratio of 1.00. The rule selected a challenger 23 times across 17 positions. Five of those selections finished that iteration in first place. With the rule switched off, all 32 best moves, scores and node counts matched the parent.
+
+In [opening 12](lab/openings.txt#L12), the parent castled. Second Look chose a4 after considering it at depths 9 and 12. It took 19,953 nodes to reach depth 12 versus 13,817 for the parent. The example shows how the rule changes a decision. It does not establish which move was better.
+
+[Position data](evidence/pilot/probe/probe.csv) · [Selections](evidence/pilot/probe/trace.csv) · [Full records and environment](evidence/pilot) · [Original run](https://github.com/pavparola/second-look/actions/runs/49963456483) · [Successful replay of 192 games](https://github.com/pavparola/second-look/actions/runs/49964730879) · [Replay code](analysis/audit.py)
+
+## Try the engine
+
+[Download the experimental Windows build](https://github.com/pavparola/second-look/releases/tag/pilot-1) for x64 CPUs with AVX2. Extract the ZIP and add `second-look.exe` as a UCI engine in a chess GUI. This unsigned research build is independent of the official Stockfish project. The [Windows smoke test](https://github.com/pavparola/second-look/actions/runs/49964046853) checked the UCI option, start-position perft through depth 4 (197,281 nodes) and a depth-12 search. The reported matches ran on Linux.
+
+| UCI option | Default | Behavior |
+|---|---|---|
+| Second Look | On | Enable the experimental rule |
+| Second Look Placebo | Off | When enabled with Second Look, promote the runner-up instead |
+| Second Look Trace | Off | Emit depth, selected move and final leader for eligible completed iterations on the main thread |
+
+## Test design
 
 From depth 8, search the previous best move first. Give one alternative the second slot if, in the last completed aspiration window, it accounted for at least 10% of all root effort and twice the effort of its nearest nonleading competitor. Require positive effort from both alternatives. Skip this heuristic for MultiPV, handicapped play, tablebase roots, mate-seeking iterations and fewer than three legal candidates.
 
@@ -16,7 +48,15 @@ Each comparison uses the same 32 hand-selected openings with colors reversed, 20
 
 ## Reproduce
 
-On Linux with Git, GNU Make, a recent C++ compiler, Python 3.12 and AVX2:
+To check the published results without running an engine, install Python 3.12 and run
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install chess==1.11.2
+.venv/bin/python analysis/audit.py evidence/pilot
+```
+
+To run fresh games on Linux with Git, GNU Make, a recent C++ compiler, Python 3.12 and AVX2, start in a clean clone and run
 
 ```bash
 python3 -m venv .venv
@@ -29,4 +69,4 @@ For just the UCI engine, build `candidate` and use `build/candidate/src/stockfis
 
 ## Credits
 
-Stockfish is the work of [the Stockfish developers](https://github.com/official-stockfish/Stockfish/blob/84eda064146c63fa3b75464ad423d6bffce4d659/AUTHORS). This repository distributes a patch and experiment code under [GPLv3](LICENSE). The patch modifies engine.cpp, misc.cpp, search.cpp and search.h on December 16, 2026. No engine binaries or network weights are distributed here. Code and experiment design were assisted by OpenAI Codex with design review from Claude Opus 5.5.
+Stockfish is the work of [the Stockfish developers](https://github.com/official-stockfish/Stockfish/blob/84eda064146c63fa3b75464ad423d6bffce4d659/AUTHORS). This repository distributes a patch and experiment code under [GPLv3](LICENSE). The patch modifies engine.cpp, misc.cpp, search.cpp and search.h on December 16, 2026. The Windows prerelease ZIP includes the corresponding modified engine source, license, build recipe and identifier for the embedded upstream NNUE network. OpenAI Codex assisted with implementation, experiments and documentation. Claude Opus 5.5 reviewed the design.
