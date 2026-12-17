@@ -1,0 +1,30 @@
+name: Fresh position replication
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['routing/replicate.py', '.github/workflows/replicate.yml']
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install chess==1.11.2 numpy==2.2.6
+          mkdir validation
+          (git rev-parse HEAD; lscpu; g++ --version) > validation/host.txt
+          bash lab/build.sh control
+          sha256sum build/control/src/{*.nnue,stockfish} routing/model.json >> validation/host.txt
+      - run: .venv/bin/python -u routing/replicate.py build/control/src/stockfish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation
+          path: validation/
+          retention-days: 7
