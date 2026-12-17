@@ -1,0 +1,64 @@
+{
+  "flat": {
+    "matched": 1712,
+    "agreement": [
+      0.9511111111111111,
+      0.9416666666666667,
+      0.96
+    ],
+    "nodes": 191639394,
+    "seconds": 316.17440836900016
+  },
+  "shortcut": {
+    "matched": 1779,
+    "agreement": [
+      0.9883333333333333,
+      0.9838888888888889,
+      0.9922222222222222
+    ],
+    "nodes": 191638858,
+    "seconds": 330.3346176040001
+  },
+  "reference": {
+    "matched": 1800,
+    "agreement": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "nodes": 230541823,
+    "seconds": 383.1960421839999
+  },
+  "streak_simulated_matched": 1774,
+  "shortcut_minus_streak": [
+    0.002777777777777778,
+    -0.0022222222222222222,
+    0.008333333333333333
+  ],
+  "shortcut_minus_flat": [
+    0.03722222222222222,
+    0.02722222222222222,
+    0.04722222222222222
+  ],
+  "time_saved_fraction": [
+    0.13794877493702642,
+    0.06271052945713897,
+    0.20811605711574294
+  ],
+  "skipped_matched": 339,
+  "replay_misses": 0,
+  "by_source": {
+    "popularpos_lichess_v3": {
+      "skipped": 31,
+      "missed": 2
+    },
+    "closedpos": {
+      "skipped": 38,
+      "missed": 7
+    },
+    "endgames": {
+      "skipped": 291,
+      "missed": 12
+    }
+  }
+}

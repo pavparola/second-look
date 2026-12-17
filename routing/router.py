@@ -81,14 +81,15 @@ def route(probabilities, count):
     return set(sorted(range(len(probabilities)), key=lambda i: -probabilities[i])[:count])
 
 
-def analyze(client, fens, model, budget):
+def analyze(client, fens, model, budget, skip_fifth=False):
     rows = []
     for fen in fens:
         shallow = client.search(fen, 4000)
         p = risk(model, features(fen, shallow))
         rows.append(dict(fen=fen, risk=p, first=shallow["best"], best=shallow["best"],
                          nodes=shallow["nodes"], second_pass=0))
-    selected = route([r["risk"] for r in rows], len(rows)//2)
+    count = len(rows) - len(rows)//5 if skip_fifth else len(rows)//2
+    selected = route([r["risk"] for r in rows], count)
     for i in sorted(selected):
         row = rows[i]
         deep = client.search(row["fen"], budget)
@@ -101,7 +102,10 @@ if __name__ == "__main__":
     parser.add_argument("engine", help="Unmodified Stockfish 84eda064 executable")
     parser.add_argument("positions", type=Path, help="One legal FEN per line")
     parser.add_argument("--model", type=Path, default=Path(__file__).with_name("model.json"))
-    parser.add_argument("--fallback", action="store_true", help="Use 128k instead of 40k on high-risk half")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--fallback", action="store_true", help="Use 128k instead of 40k on high-risk half")
+    modes.add_argument("--skip-fifth", action="store_true",
+                       help="Keep the lowest-risk fifth at 4k and rerun the rest at 128k in batches of 60")
     args = parser.parse_args()
     model = json.loads(args.model.read_text())
     boards = [chess.Board(line.strip()) for line in args.positions.read_text().splitlines() if line.strip()]
@@ -109,7 +113,13 @@ if __name__ == "__main__":
         parser.error("Expected legal nonterminal FENs with at least three choices")
     client = Engine(args.engine)
     try:
-        rows = analyze(client, [b.fen() for b in boards], model, 128000 if args.fallback else 40000)
+        fens = [b.fen() for b in boards]
+        if args.skip_fifth:
+            rows = []
+            for start in range(0, len(fens), 60):
+                rows.extend(analyze(client, fens[start:start+60], model, 128000, skip_fifth=True))
+        else:
+            rows = analyze(client, fens, model, 128000 if args.fallback else 40000)
     finally:
         client.close()
     writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]))
