@@ -20,11 +20,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
+        if: hashFiles('evidence/reversals/traces/shard-*.jsonl') == ''
         with:
           github-token: ${{ github.token }}
           run-id: 49965585222
           name: trajectories
           path: traces
+      - name: Prefer archived inputs for future reproductions
+        if: hashFiles('evidence/reversals/traces/shard-*.jsonl') != ''
+        run: cp -r evidence/reversals/traces traces
       - name: Fit, verify portable model and evaluate
         run: |
           python3 -m venv .venv
@@ -32,7 +36,10 @@ jobs:
           .venv/bin/python routing/fit.py traces report
           .venv/bin/pip freeze > report/libraries.txt
           sha256sum traces/* > report/data.sha256
+      - name: Check every test prediction against its shallow trace
+        run: .venv/bin/python routing/verify.py traces report report/reversals.png
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: forecast
           path: report/
